@@ -3,7 +3,7 @@
 #
 # Does exactly the four things SPEC §6 asks of it, nothing more (kept
 # trivial enough to audit at a glance before you pipe it into a shell):
-#   1. curl | bash consumes stdin — reattach /dev/tty if one exists.
+#   1. Check for a terminal to pass to the installer after reading this script.
 #   2. If there's truly no terminal, only an explicit non-interactive mode
 #      (--config/--express/--agent-only/--proxy-only/--uninstall/--detect-only) plus
 #      --yes may proceed; anything else would hang on a prompt forever, so
@@ -33,13 +33,13 @@ verify_sha256() {
   fi
 }
 
-# 1.
+# 1. Bash still reads this script from stdin in a curl pipeline. Switching
+# stdin here would make Bash wait for the rest of the script on the keyboard.
+reattach=0
 if [[ ! -t 0 ]] && { : </dev/tty; } 2>/dev/null; then
-  exec </dev/tty
-fi
-
-# 2.
-if [[ ! -t 0 ]]; then
+  reattach=1
+elif [[ ! -t 0 ]]; then
+  # 2. No controlling terminal.
   unattended=0 has_yes=0
   for a in "$@"; do
     case "$a" in
@@ -105,4 +105,8 @@ if [[ "${ZBX_BOOTSTRAP_BASH_MAJOR:-${BASH_VERSINFO:-0}}" -lt 4 ]]; then
     exit 3
   fi
 fi
-exec "$sh_bin" "$tmp/zbx-install.sh" ${args[@]+"${args[@]}"}
+set -- "$sh_bin" "$tmp/zbx-install.sh" ${args[@]+"${args[@]}"}
+if ((reattach)); then
+  exec "$@" </dev/tty
+fi
+exec "$@"

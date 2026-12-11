@@ -107,7 +107,7 @@ zbx-install/
 
 Piping a script into bash consumes stdin, which breaks every `read` prompt. `install.sh` must handle this explicitly:
 
-1. If `[ ! -t 0 ]` and `/dev/tty` is readable → `exec </dev/tty` to reattach the keyboard.
+1. If stdin is a pipe and `/dev/tty` is available, attach it only at the final `exec` so Bash can read the complete bootstrap first.
 2. If there is genuinely no TTY (headless CI, cloud-init): interactive mode is impossible — require `--config FILE --yes` or `--express --yes`, otherwise exit 2 with a one-line explanation of exactly that (the single case where prompting is physically impossible, so the no-exit policy cannot apply).
 3. Channel selection: default = latest GitHub Release asset (`dist/zbx-install.sh` + `SHA256SUMS`, checksum verified with `sha256sum -c`, falling back to `shasum -a 256 -c` on stock macOS which has no sha256sum); `--dev` = raw `main` branch (no checksum, print a warning).
 4. Download to `mktemp -d`, then `exec bash "$tmp/zbx-install.sh" "$@"` so all original flags pass through — handing off to a Homebrew bash when the current one is < 4 (each candidate is version-probed; on Darwin with no modern bash anywhere, exit 3 with `brew install bash` instructions).
@@ -361,7 +361,7 @@ Skeleton requirements:
 
 ## 15. Known gotchas (encode as comments in the relevant module)
 
-1. `curl | bash` eats stdin → bootstrap must `exec </dev/tty` (§6).
+1. `curl | bash` uses stdin for the bootstrap. Reattach the keyboard when launching the installer (§6).
 2. **EL8 only:** `dnf module reset php -y && dnf module enable php:8.0 -y` (or the stream the chosen Zabbix version's frontend requires — verify against Zabbix docs for the pinned version) before installing the frontend; EL9 needs nothing.
 3. MySQL schema import fails on binlog + stored functions → `log_bin_trust_function_creators` toggle (§12.3).
 4. RHEL PostgreSQL ships uninitialized → `postgresql-setup --initdb` guard (§12.3).

@@ -21,10 +21,6 @@ if [[ $# -gt 1 || ($# -eq 1 && (! -f "$installer" || ! -r "$installer")) ]]; the
   echo "Usage: sudo bash $0 [path/to/zbx-install.sh]" >&2
   exit 1
 fi
-if [[ "$VERSION_ID" == 26.04 && -z "$installer" ]]; then
-  echo "Ubuntu 26.04 needs a newer installer than v0.4.3. Run ./build.sh in the checkout, then sudo bash $0 dist/zbx-install.sh" >&2
-  exit 1
-fi
 [[ ! -e /etc/zabbix/zabbix_server.conf ]] || {
   echo "This recipe requires a fresh Zabbix installation." >&2
   exit 1
@@ -54,7 +50,7 @@ apt-get install -y curl ca-certificates python3 sudo
 if [[ -z "$installer" ]]; then
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
-  base=https://github.com/momen-f/zbx-install/releases/download/v0.4.3
+  base=https://github.com/momen-f/zbx-install/releases/download/v0.4.4
   curl -fsSL "$base/zbx-install.sh" -o "$work/zbx-install.sh"
   curl -fsSL "$base/SHA256SUMS" -o "$work/SHA256SUMS"
   (cd "$work" && sha256sum -c SHA256SUMS)

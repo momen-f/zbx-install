@@ -8,8 +8,11 @@ unattended. Agents install on macOS too, and on Windows via a native
 PowerShell one-liner.
 
 ```sh
-# Linux and macOS:
-curl -fsSL https://raw.githubusercontent.com/momen-f/zbx-install/main/install.sh | bash
+# Linux, including Ubuntu 26.04
+curl -fsSL https://github.com/momen-f/zbx-install/releases/latest/download/install.sh | sudo bash
+
+# macOS agent
+curl -fsSL https://github.com/momen-f/zbx-install/releases/latest/download/install.sh | bash
 ```
 
 ```powershell
@@ -68,14 +71,8 @@ The Bash installer offers Zabbix `7.0` (LTS, default), `7.4`, and `8.0` (LTS).
 Select 8.0 with `--zabbix-version 8.0`; the default remains 7.0. Full detail
 in [SPEC.md](SPEC.md) §4.
 
-**Ubuntu 26.04** support is on `main`. The one-liner above downloads the
-latest release, and v0.4.3 predates this support. To use the new installer,
-run these commands from a checkout of `main` on the target server.
-
-```sh
-./build.sh
-sudo bash dist/zbx-install.sh
-```
+**Ubuntu 26.04** is supported starting with v0.4.4. CI verifies Zabbix 7.0
+with MariaDB and Apache and with PostgreSQL 18 and Nginx. Both use PHP-FPM 8.5.
 
 ### TimescaleDB
 
@@ -108,20 +105,12 @@ This is for one user and a few monitored hosts. Other applications on the VPS
 consume the same limited memory. A busy server needs more RAM.
 The installer default remains 7.0.
 
-On **Ubuntu 26.04**, run the recipe from a trusted checkout of `main` on the
-fresh VPS. The filename retains `24.04` for compatibility. The recipe selects
-PHP-FPM 8.5 on 26.04 and 8.3 on 24.04.
+The same recipe works on both releases. It downloads the v0.4.4 installer,
+checks its SHA-256 checksum and selects PHP-FPM 8.5 on 26.04 or 8.3 on 24.04.
+The filename retains `24.04` for compatibility.
 
 ```sh
-./build.sh
-sudo bash examples/ubuntu-24.04-small-demo.sh dist/zbx-install.sh
-```
-
-On **Ubuntu 24.04**, the standalone recipe can use the checksummed v0.4.3 release.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/momen-f/zbx-install/v0.4.3/examples/ubuntu-24.04-small-demo.sh -o /tmp/zabbix-demo.sh
-sudo bash /tmp/zabbix-demo.sh
+demo=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/momen-f/zbx-install/v0.4.4/examples/ubuntu-24.04-small-demo.sh -o "$demo" && sudo bash "$demo"
 ```
 
 Open `http://YOUR_VPS_IP/zabbix/` and use `Admin` with the generated password

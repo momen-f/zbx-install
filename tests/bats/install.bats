@@ -185,6 +185,23 @@ _headless() {
   ! grep -qF "SHA256SUMS" "$CURL_LOG"
 }
 
+@test "piped bootstrap reads the entire script and hands the terminal to the installer" {
+  command -v script >/dev/null 2>&1 || skip "no pseudo-terminal utility"
+  command -v timeout >/dev/null 2>&1 || skip "no timeout utility"
+  fake_curl good
+  printf '%s\n' '[[ -t 0 ]] && echo "installer has a terminal"' >>"$BATS_TEST_TMPDIR/argv-reporter.sh"
+  export INSTALL TOOLDIR BASH_BIN
+  local pipeline='cat "$INSTALL" | env -i PATH="$TOOLDIR" "$BASH_BIN" -s -- --express'
+  if [[ "$(uname -s)" == Darwin ]]; then
+    run timeout 10 script -q /dev/null "$BASH_BIN" -c "$pipeline" </dev/null
+  else
+    run timeout 10 script -qec "$pipeline" /dev/null </dev/null
+  fi
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ARG<--express>"* ]]
+  [[ "$output" == *"installer has a terminal"* ]]
+}
+
 @test "default channel fetches the latest release asset, verifies checksum, and execs with args" {
   fake_curl good
   run_install --express --yes --foo bar

@@ -210,9 +210,10 @@ jobs:
             demo: true
             expected_version: "7.0"
             setup: |
-              # The pinned standalone release predates 26.04. Require a local build.
-              if bash examples/ubuntu-24.04-small-demo.sh >/tmp/no-bundle.out 2>&1; then exit 1; fi
-              grep -qF "dist/zbx-install.sh" /tmp/no-bundle.out
+              # Exercise the current build below and check the standalone recipe tracks the release.
+              grep -qF "releases/download/v$(cat VERSION)" examples/ubuntu-24.04-small-demo.sh
+              if bash examples/ubuntu-24.04-small-demo.sh /tmp/missing-bundle.sh >/tmp/missing-bundle.out 2>&1; then exit 1; fi
+              grep -qF "Usage:" /tmp/missing-bundle.out
             verify: |
               dpkg -s zabbix-agent2 zabbix-server-pgsql zabbix-frontend-php postgresql-18 nginx php8.5-fpm >/dev/null
               grep -qxF "Container detected. Leaving host swap unchanged." /tmp/install.out
