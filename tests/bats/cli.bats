@@ -129,6 +129,18 @@ step() {
   [[ "$output" == *"DRY-RUN: no commands were executed"* ]]
 }
 
+@test "Ubuntu 26.04 / 1GiB: full PostgreSQL and nginx demo defaults to 7.0 LTS" {
+  zx os-release.ubuntu2604 meminfo.1gb --dry-run --express --yes \
+    --components server,frontend,agent --db pgsql --web nginx
+  [ "$status" -eq 0 ]
+  row "Target OS:" "Ubuntu 26.04.1 LTS"
+  row "Components:" "server,frontend,agent"
+  [[ "$output" == *"7.0 (LTS)"* ]]
+  [[ "$output" == *"zabbix-server-pgsql"*"zabbix-nginx-conf"*"zabbix-agent2"*"postgresql nginx"* ]]
+  step 1 repo "add the Zabbix 7.0 repository for ubuntu 26.04"
+  step 6 health "run the 9 post-install checks"
+}
+
 @test "express dry-run: rocky 9 uses httpd, not apache2" {
   zx os-release.rocky9 meminfo.4gb --dry-run --express --yes
   [ "$status" -eq 0 ]

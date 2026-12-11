@@ -393,13 +393,13 @@ pwarn() {
 }
 
 @test "_distro_php_ceiling knows each supported distro it can vouch for, and nothing else" {
-  rprobe 'for f in ubuntu2204 ubuntu2404 debian12 debian13 rocky9 almalinux8 amzn2023 leap156; do
+  rprobe 'for f in ubuntu2204 ubuntu2404 ubuntu2604 debian12 debian13 rocky9 almalinux8 amzn2023 leap156; do
       OS_RELEASE_FILE="'"$BATS_TEST_DIRNAME"'/../fixtures/os-release.$f"
       ZBX_UNAME_S=Linux; detect_os >/dev/null 2>&1; detect_family
       printf "%s=%s " "$f" "$(_distro_php_ceiling)"
     done'
   # SUSE is deliberately unknown: no warning beats a wrong one.
-  [ "$output" = "ubuntu2204=8.1 ubuntu2404=8.3 debian12=8.2 debian13=8.4 rocky9=8.3 almalinux8=7.4 amzn2023=8.2 leap156= " ]
+  [ "$output" = "ubuntu2204=8.1 ubuntu2404=8.3 ubuntu2604=8.5 debian12=8.2 debian13=8.4 rocky9=8.3 almalinux8=7.4 amzn2023=8.2 leap156= " ]
 }
 
 @test "plan warns when Zabbix 8.0's PHP floor exceeds Ubuntu 22.04's PHP, and points at 7.0" {
@@ -416,13 +416,12 @@ pwarn() {
   [[ "$output" != *"needs PHP"* ]]
 }
 
-@test "plan does not warn for 8.0 where the distro can provide 8.2+ (ubuntu 24.04, rocky 9)" {
-  pwarn ubuntu2404 8.0
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"needs PHP"* ]]
-  pwarn rocky9 8.0
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"needs PHP"* ]]
+@test "plan does not warn for 8.0 where the distro can provide PHP 8.2+" {
+  for os in ubuntu2404 ubuntu2604 rocky9; do
+    pwarn "$os" 8.0
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"needs PHP"* ]]
+  done
 }
 
 # The old RHEL 8 special case, now a consequence of the comparison: no offered

@@ -48,7 +48,7 @@
 | Family | `/etc/os-release` IDs | Versions | Pkg mgr | Notes |
 |---|---|---|---|---|
 | Debian | `debian` | 12, 13 | apt | |
-| Ubuntu | `ubuntu` | 22.04, 24.04 | apt | ufw usually inactive by default — see §15 |
+| Ubuntu | `ubuntu` | 22.04, 24.04, 26.04 | apt | 26.04 ships PHP 8.5. See §15 for ufw. |
 | RHEL-like | `rhel`, `centos` (Stream 9), `rocky`, `almalinux`, `ol` | 8, 9 | dnf | EL8 needs a PHP module switch — see §15 |
 | Amazon Linux | `amzn` | 2023 | dnf | RHEL family; full server on `x86_64` + `aarch64` (packages verified 2026-07) |
 | SUSE | `sles`, `opensuse-leap` | SLES 15 SP5+, Leap 15.6 | zypper | SLES frontend needs Web & Scripting module — see §15 |
@@ -59,7 +59,7 @@ Match on `ID` first, fall back to `ID_LIKE`. Architecture: `x86_64` fully suppor
 
 **Zabbix versions offered:** `7.0` LTS (**default recommendation**), `7.4` (current stable), and `8.0` LTS (GA 2026-11-05). Two arrays and a separate default in `detect.sh` govern this: `SUPPORTED_ZBX_VERSIONS` (the offered list), `ZBX_LTS_VERSIONS` (which of them are LTS — a set, since more than one can be LTS at once), and `ZBX_DEFAULT_VERSION` (the default recommendation). Only GA releases are offered, and GA is confirmed on the [lifecycle page](https://www.zabbix.com/life_cycle_and_release_policy) — never from the presence of packages under `repo.zabbix.com/zabbix/<ver>/`, which are staged long before release (8.0's were there a year early). The default is a separate knob from the LTS set on purpose: a newly-GA LTS is offered immediately but only becomes the default once (a) the `real-install` CI matrix has a green row installing it end to end, **and** (b) every supported distro can run its frontend. 8.0 meets (a) but not (b): its frontend needs PHP ≥ 8.2 — a floor its packages do not declare — and Ubuntu 22.04 (php 8.1) and RHEL 8 (php 7.4) cannot provide that from their own repos, so there it installs cleanly and then refuses every request. The default therefore stays `7.0` (supported to 2027-06-30), 8.0 is opt-in, and the plan warns whenever the chosen version's PHP floor exceeds what the distro ships (`_zbx_php_min_version` vs `_distro_php_ceiling`, detect.sh), naming an LTS that would work where one exists. On RHEL 9 the installer enables the lowest native `php:X.Y` module stream that clears the floor (`pkg_php_module_enable`). Do not offer 6.0.
 
-**DB engines:** MariaDB (default), MySQL 8.x, PostgreSQL 15/16 with optional TimescaleDB. Embed a per-Zabbix-version minimum-version map (`REQ_MYSQL`, `REQ_MARIADB`, `REQ_PGSQL`) and validate the detected/installed engine against it; populate the map from https://www.zabbix.com/documentation/7.0/en/manual/installation/requirements and the 7.4 equivalent (*verify at build time*). **SQLite3** is offered only as a Zabbix **proxy** backend (embedded, self-initializing) — never a server/frontend option (§15.9).
+**DB engines:** MariaDB (default), MySQL 8.x, PostgreSQL 15/16 and PostgreSQL 18 on Ubuntu 26.04. CI tests optional TimescaleDB with PostgreSQL 16 on Ubuntu 24.04. Embed a per-Zabbix-version minimum-version map (`REQ_MYSQL`, `REQ_MARIADB`, `REQ_PGSQL`) and validate the detected/installed engine against it; populate the map from https://www.zabbix.com/documentation/7.0/en/manual/installation/requirements and the 7.4 equivalent (*verify at build time*). **SQLite3** is offered only as a Zabbix **proxy** backend (embedded, self-initializing) — never a server/frontend option (§15.9).
 
 **Web server:** Apache (default), Nginx + php-fpm.
 **Agent:** `zabbix-agent2` (default), classic `zabbix-agent` selectable.
@@ -381,8 +381,8 @@ Skeleton requirements:
 `Makefile` targets: `lint` (shellcheck on src/ + built artifact), `fmt` (shfmt -d), `test` (bats), `build`, `matrix` (container smoke), `clean`.
 
 - **bats unit tests** for pure logic: URL builder, recommendation table, `set_conf` idempotency, redaction, config-file parser. Detection tested via `OS_RELEASE_FILE=tests/fixtures/os-release.ubuntu2404` etc. — one fixture per supported family/version.
-- **Container smoke matrix** (fast, no systemd needed): run built script with `--detect-only`, then `--dry-run --express --yes`, assert exit 0 and sane plan output, on images: `ubuntu:22.04`, `ubuntu:24.04`, `debian:12`, `debian:13`, `rockylinux:9`, `almalinux:8`, `opensuse/leap:15.6`.
-- **Full E2E** (CI, slower): real install on the GitHub Actions Ubuntu runner (`--express --yes --no-update`), assert all health checks pass; plus one EL9 run in a `--privileged` systemd-init container.
+- **Container smoke tests** run the built script with `--detect-only` and `--dry-run --express --yes` on `ubuntu:22.04`, `ubuntu:24.04`, `ubuntu:26.04`, `debian:12`, `debian:13`, `rockylinux:9`, `almalinux:8`, `amazonlinux:2023` and `opensuse/leap:15.6`.
+- **Full installs** run in systemd containers on Ubuntu 24.04, Ubuntu 26.04 and Rocky Linux 9. The 26.04 jobs verify the default Zabbix 7.0 installation with MariaDB and Apache and the small demo with PostgreSQL 18, Nginx and PHP-FPM 8.5. Both check the installed versions, database schema, health checks and frontend login.
 - `ci.yml`: lint + unit + smoke matrix on every push/PR. `release.yml`: on tag `v*` → build, generate `SHA256SUMS`, create GitHub Release with `install.sh`, `dist/zbx-install.sh`, `SHA256SUMS`.
 
 ---
@@ -398,9 +398,9 @@ Strict mode everywhere; `readonly` for constants; `local` in every function; no 
 | Phase | Scope | Acceptance |
 |---|---|---|
 | 0 | Repo scaffold, `core.sh` (incl. `err_menu`), `ui.sh`, logging/redaction, `build.sh`, Makefile, CI lint+unit green | `make lint test` passes; built artifact runs `--help` |
-| 1 | `detect.sh` + `--detect-only` | Correct output on all 7 smoke images via fixtures + containers |
+| 1 | `detect.sh` + `--detect-only` | Correct output on all smoke images via fixtures + containers |
 | 2 | `recommend.sh`, mode select, pickers, plan summary, confirm | `--dry-run --express --yes` produces a full sane plan end-to-end on all images |
-| 3 | `repo.sh` + `pkg.sh` | Real package install succeeds on Ubuntu 24.04 + Rocky 9 |
+| 3 | `repo.sh` + `pkg.sh` | Real package install succeeds on Ubuntu 24.04, Ubuntu 26.04 and Rocky 9 |
 | 4 | `creds.sh` + both DB modules | Schema imported; secrets never in ps/logs (grep the log in the test) |
 | 5 | `config.sh`, `firewall.sh`, `services.sh` | Frontend reachable without setup wizard on E2E |
 | 6 | `health.sh` + summary | All 9 checks green on E2E; failure path renders the error menu with hints |

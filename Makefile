@@ -32,7 +32,7 @@ test: build
 
 # Container smoke matrix: run --detect-only on each supported image (§16).
 # Skips gracefully if docker is unavailable (e.g. on a dev laptop).
-SMOKE_IMAGES := ubuntu:22.04 ubuntu:24.04 debian:12 debian:13 rockylinux:9 almalinux:8 opensuse/leap:15.6
+SMOKE_IMAGES := ubuntu:22.04 ubuntu:24.04 ubuntu:26.04 debian:12 debian:13 rockylinux:9 almalinux:8 opensuse/leap:15.6
 matrix: build
 	@command -v docker >/dev/null 2>&1 || { echo "docker not found; skipping matrix"; exit 0; }
 	@for img in $(SMOKE_IMAGES); do \

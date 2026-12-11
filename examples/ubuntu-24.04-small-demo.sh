@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Fresh Ubuntu 24.04 demo: 1GB RAM, at least 2GB swap, PostgreSQL, Nginx, Zabbix 7.0.
+# Fresh Ubuntu 24.04/26.04 demo with PostgreSQL, Nginx and Zabbix 7.0.
+# Pass a trusted local installer bundle as the first argument to test a build.
 set -Eeuo pipefail
 [[ $EUID == 0 ]] || {
   echo "Run with sudo bash." >&2
@@ -7,17 +8,33 @@ set -Eeuo pipefail
 }
 # shellcheck source=/dev/null
 source /etc/os-release
-[[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]] || {
-  echo "This recipe requires Ubuntu 24.04." >&2
+case "$ID:$VERSION_ID" in
+  ubuntu:24.04) php_version=8.3 ;;
+  ubuntu:26.04) php_version=8.5 ;;
+  *)
+    echo "This recipe requires Ubuntu 24.04 or 26.04." >&2
+    exit 1
+    ;;
+esac
+installer=${1:-}
+if [[ $# -gt 1 || ($# -eq 1 && (! -f "$installer" || ! -r "$installer")) ]]; then
+  echo "Usage: sudo bash $0 [path/to/zbx-install.sh]" >&2
   exit 1
-}
+fi
+if [[ "$VERSION_ID" == 26.04 && -z "$installer" ]]; then
+  echo "Ubuntu 26.04 needs a newer installer than v0.4.3. Run ./build.sh in the checkout, then sudo bash $0 dist/zbx-install.sh" >&2
+  exit 1
+fi
 [[ ! -e /etc/zabbix/zabbix_server.conf ]] || {
   echo "This recipe requires a fresh Zabbix installation." >&2
   exit 1
 }
 
 swap_kib=$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo)
-if ((swap_kib < 2097000)); then
+# Swap belongs to the host, even in a privileged CI container.
+if systemd-detect-virt --container --quiet || [[ -e /.dockerenv ]]; then
+  echo "Container detected. Leaving host swap unchanged."
+elif ((swap_kib < 2097000)); then
   swap_file=/swap-zabbix-demo
   [[ ! -e "$swap_file" && ! -L "$swap_file" ]] || {
     echo "$swap_file already exists; inspect it before continuing." >&2
@@ -33,14 +50,17 @@ if ((swap_kib < 2097000)); then
 fi
 
 apt-get update -qq
-apt-get install -y curl ca-certificates python3
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-base=https://github.com/momen-f/zbx-install/releases/download/v0.4.3
-curl -fsSL "$base/zbx-install.sh" -o "$work/zbx-install.sh"
-curl -fsSL "$base/SHA256SUMS" -o "$work/SHA256SUMS"
-(cd "$work" && sha256sum -c SHA256SUMS)
-bash "$work/zbx-install.sh" --express --zabbix-version 7.0 \
+apt-get install -y curl ca-certificates python3 sudo
+if [[ -z "$installer" ]]; then
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  base=https://github.com/momen-f/zbx-install/releases/download/v0.4.3
+  curl -fsSL "$base/zbx-install.sh" -o "$work/zbx-install.sh"
+  curl -fsSL "$base/SHA256SUMS" -o "$work/SHA256SUMS"
+  (cd "$work" && sha256sum -c SHA256SUMS)
+  installer="$work/zbx-install.sh"
+fi
+bash -- "$installer" --express --zabbix-version 7.0 \
   --components server,frontend,agent --db pgsql --web nginx \
   --generate-passwords --admin-pass --no-update --yes
 
@@ -72,11 +92,13 @@ ALTER SYSTEM SET maintenance_work_mem = '32MB';
 ALTER SYSTEM SET autovacuum_work_mem = '16MB';
 SQL
 zabbix_server -T -c /etc/zabbix/zabbix_server.conf
-php-fpm8.3 -t
+"php-fpm$php_version" -t
 systemctl stop zabbix-server
-systemctl restart postgresql php8.3-fpm
+systemctl restart postgresql "php$php_version-fpm"
 systemctl start zabbix-server
-systemctl is-active --quiet zabbix-server postgresql php8.3-fpm nginx zabbix-agent2
+for unit in zabbix-server postgresql "php$php_version-fpm" nginx zabbix-agent2; do
+  systemctl is-active --quiet "$unit"
+done
 printf 'Configuration backup: %s\n' "$backup"
 curl -fsS http://127.0.0.1/zabbix/ >/dev/null
 free -m

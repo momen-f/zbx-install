@@ -67,7 +67,7 @@ hwprobe() {
     printf "%s %s\n" "$DETECT_RAM_MB" "$DETECT_CPU"'
 }
 
-# --- support matrix: the 7 smoke images + SLES (all supported) ---------------
+# --- support matrix: smoke images + SLES (all supported) ---------------------
 @test "ubuntu 22.04 -> supported debian" {
   probe os-release.ubuntu2204
   [ "$status" -eq 0 ]
@@ -77,6 +77,20 @@ hwprobe() {
 @test "ubuntu 24.04 -> supported debian" {
   probe os-release.ubuntu2404
   [ "$output" = "ubuntu 24 debian yes" ]
+}
+
+@test "ubuntu 26.04 LTS -> supported debian" {
+  probe os-release.ubuntu2604
+  [ "$status" -eq 0 ]
+  [ "$output" = "ubuntu 26 debian yes" ]
+}
+
+@test "ubuntu 26.10 stays outside the LTS support matrix" {
+  run bash -c 'source "'"$DETECT"'";
+    DETECT_OS_ID=ubuntu DETECT_OS_VERSION=26.10 DETECT_OS_MAJOR=26
+    detect_supported; echo "$DETECT_SUPPORTED"'
+  [ "$status" -eq 0 ]
+  [ "$output" = "no" ]
 }
 
 @test "debian 12 -> supported debian" {

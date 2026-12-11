@@ -82,6 +82,7 @@ jobs:
         include:
           - { image: "ubuntu:22.04", id: "ubuntu", family: "debian" }
           - { image: "ubuntu:24.04", id: "ubuntu", family: "debian" }
+          - { image: "ubuntu:26.04", id: "ubuntu", family: "debian" }
           - { image: "debian:12", id: "debian", family: "debian" }
           - { image: "debian:13", id: "debian", family: "debian" }
           - { image: "rockylinux:9", id: "rocky", family: "rhel" }
@@ -139,7 +140,7 @@ jobs:
           ! echo "$out" | grep -q "Plan summary"
 
   # Phase 3 acceptance (SPEC §18): a REAL (non-dry-run) install of the repo +
-  # packages steps must succeed on Ubuntu 24.04 and Rocky 9. No DETECT_SKIP_NET
+  # packages steps must succeed on Ubuntu 24.04, 26.04 and Rocky 9. No DETECT_SKIP_NET
   # here — this hits the real repo.zabbix.com over the network, on purpose.
   # Phase 4 acceptance (SPEC §18): the same real run also provisions mariadb
   # and imports the schema (express mode's default DB engine) — verified
@@ -194,6 +195,24 @@ jobs:
             expected_version: "8.0"
             setup: "apt-get update -qq && apt-get install -y -qq curl ca-certificates"
             verify: "dpkg -l zabbix-agent2 zabbix-server-mysql zabbix-frontend-php"
+          # Verify both the unmodified express defaults and the VPS recipe.
+          - image: "geerlingguy/docker-ubuntu2604-ansible:latest"
+            zbxflag: ""
+            expected_version: "7.0"
+            setup: "apt-get update -qq && apt-get install -y -qq curl ca-certificates"
+            verify: "dpkg -s zabbix-agent2 zabbix-server-mysql zabbix-frontend-php mariadb-server apache2 >/dev/null"
+          - image: "geerlingguy/docker-ubuntu2604-ansible:latest"
+            demo: true
+            expected_version: "7.0"
+            setup: |
+              # The pinned standalone release predates 26.04. Require a local build.
+              if bash examples/ubuntu-24.04-small-demo.sh >/tmp/no-bundle.out 2>&1; then exit 1; fi
+              grep -qF "dist/zbx-install.sh" /tmp/no-bundle.out
+            verify: |
+              dpkg -s zabbix-agent2 zabbix-server-pgsql zabbix-frontend-php postgresql-18 nginx php8.5-fpm >/dev/null
+              grep -qxF "Container detected. Leaving host swap unchanged." /tmp/install.out
+              test "$(sudo -u postgres psql -XAtc "SHOW work_mem")" = 2MB
+              grep -qxF "pm.max_children = 2" /etc/zabbix/php-fpm.conf
           - image: "geerlingguy/docker-rockylinux9-ansible:latest"
             # This Ansible test image ships EPEL enabled, which carries its
             # own (older) zabbix-web — a real, documented conflict with the
@@ -252,7 +271,11 @@ jobs:
               cp /root/zbx-install-credentials.txt /tmp/first-credentials
             fi
             set +e
-            bash dist/zbx-install.sh --express --yes ${{ matrix.zbxflag }} ${{ matrix.webflag }} --admin-pass --generate-passwords --no-color --log-file /var/log/zbx.log >/tmp/install.out 2>&1
+            if [[ "${{ matrix.demo }}" == true ]]; then
+              LOG_FILE=/var/log/zbx.log bash examples/ubuntu-24.04-small-demo.sh dist/zbx-install.sh >/tmp/install.out 2>&1
+            else
+              bash dist/zbx-install.sh --express --yes ${{ matrix.zbxflag }} ${{ matrix.webflag }} --admin-pass --generate-passwords --no-color --log-file /var/log/zbx.log >/tmp/install.out 2>&1
+            fi
             rc=$?
             set -e
             echo "=== installer stdout (always shown) ==="
@@ -321,7 +344,11 @@ jobs:
               original_pw="$(sed -n "s/^Database password: //p" /tmp/first-credentials)"
               test "$pw" = "$original_pw"
             fi
-            rows="$(mysql -u zabbix -p"$pw" zabbix -sNe "SELECT COUNT(*) FROM users")"
+            if [[ "${{ matrix.demo }}" == true ]]; then
+              rows="$(PGPASSWORD="$pw" psql -XAt -h 127.0.0.1 -U zabbix -d zabbix -c "SELECT COUNT(*) FROM users")"
+            else
+              rows="$(mysql -u zabbix -p"$pw" zabbix -sNe "SELECT COUNT(*) FROM users")"
+            fi
             test "$rows" -gt 0
             echo "=== verifying the generated password never reached the log ==="
             ! grep -qF "$pw" /var/log/zbx.log
@@ -331,7 +358,7 @@ jobs:
             echo "landed on: $final_url"
             case "$final_url" in *setup.php*) echo "landed on the setup wizard"; exit 1 ;; esac
             grep -qi zabbix /tmp/frontend.html
-            if [[ "${{ matrix.webflag }}" == "--web nginx" ]]; then
+            if [[ "${{ matrix.webflag }}" == "--web nginx" || "${{ matrix.demo }}" == true ]]; then
               for path in conf/zabbix.conf.php include/config.inc.php vendor/autoload.php; do
                 code="$(curl -sS -o /dev/null -w "%{http_code}" "http://127.0.0.1/zabbix/$path")"
                 case "$code" in 403|404) ;; *) echo "protected frontend path exposed: $path ($code)"; exit 1 ;; esac
@@ -350,13 +377,12 @@ jobs:
             newlogin="$(curl -fsS -X POST -H "Content-Type: application/json" \
               -d "{\"jsonrpc\":\"2.0\",\"method\":\"user.login\",\"params\":{\"username\":\"Admin\",\"password\":\"$adminpw\"},\"id\":1}" \
               http://127.0.0.1/zabbix/api_jsonrpc.php)"
-            echo "login with the new password: $newlogin"
-            case "$newlogin" in *'"error"'*) echo "new password login failed"; exit 1 ;; esac
+            # Assert a nonempty session token without printing it in the job log.
+            grep -Eq "\"result\":\"[^\"]+\"" <<<"$newlogin" || { echo "new password login failed"; exit 1; }
             oldlogin="$(curl -fsS -X POST -H "Content-Type: application/json" \
               -d "{\"jsonrpc\":\"2.0\",\"method\":\"user.login\",\"params\":{\"username\":\"Admin\",\"password\":\"zabbix\"},\"id\":2}" \
               http://127.0.0.1/zabbix/api_jsonrpc.php)"
-            echo "login with the old default password: $oldlogin"
-            case "$oldlogin" in *'"error"'*) : ;; *) echo "old default password still works — password was not actually changed"; exit 1 ;; esac
+            grep -qF "\"error\":" <<<"$oldlogin" || { echo "old default password was not rejected"; exit 1; }
           '
 
   # Proxy acceptance (SPEC §15.9): a REAL --proxy-only install must succeed for

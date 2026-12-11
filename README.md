@@ -57,7 +57,7 @@ or see [SPEC.md](SPEC.md) §7 (CLI) and Appendix A (`--config` file format).
 | Family | Versions | Package manager |
 |---|---|---|
 | Debian | 12, 13 | apt |
-| Ubuntu | 22.04, 24.04 | apt |
+| Ubuntu | 22.04, 24.04, 26.04 LTS | apt |
 | RHEL-like (RHEL, CentOS Stream, Rocky, AlmaLinux, Oracle Linux) | 8, 9 | dnf |
 | Amazon Linux | 2023 | dnf |
 | SUSE (SLES, openSUSE Leap) | SLES 15 SP5+, Leap 15.6 | zypper |
@@ -67,6 +67,15 @@ or see [SPEC.md](SPEC.md) §7 (CLI) and Appendix A (`--config` file format).
 The Bash installer offers Zabbix `7.0` (LTS, default), `7.4`, and `8.0` (LTS).
 Select 8.0 with `--zabbix-version 8.0`; the default remains 7.0. Full detail
 in [SPEC.md](SPEC.md) §4.
+
+**Ubuntu 26.04** support is on `main`. The one-liner above downloads the
+latest release, and v0.4.3 predates this support. To use the new installer,
+run these commands from a checkout of `main` on the target server.
+
+```sh
+./build.sh
+sudo bash dist/zbx-install.sh
+```
 
 ### TimescaleDB
 
@@ -85,18 +94,30 @@ when choosing a repository version.
 
 ## Other ways to run it
 
-### Small Ubuntu 24.04 demo
+### Small Ubuntu 24.04 or 26.04 demo
 
-For a fresh Ubuntu 24.04 VPS with 1GB RAM, the
+For a fresh Ubuntu 24.04 or 26.04 VPS with 1GB RAM, the
 [small-demo recipe](examples/ubuntu-24.04-small-demo.sh) adds a persistent 2GB
 swap file when needed, installs Zabbix 7.0 with PostgreSQL and Nginx, and reduces
 server caches, worker counts, and PHP's simultaneous requests. It generates
 database and Admin passwords and saves backups before tuning. Existing swap
-is retained; an existing Zabbix server installation is refused.
+is retained. The recipe skips swap changes in containers and stops if it
+finds an existing Zabbix server configuration.
 
 This is for one user and a few monitored hosts. Other applications on the VPS
-consume the same limited memory; swap does not replace RAM for a busy server.
+consume the same limited memory. A busy server needs more RAM.
 The installer default remains 7.0.
+
+On **Ubuntu 26.04**, run the recipe from a trusted checkout of `main` on the
+fresh VPS. The filename retains `24.04` for compatibility. The recipe selects
+PHP-FPM 8.5 on 26.04 and 8.3 on 24.04.
+
+```sh
+./build.sh
+sudo bash examples/ubuntu-24.04-small-demo.sh dist/zbx-install.sh
+```
+
+On **Ubuntu 24.04**, the standalone recipe can use the checksummed v0.4.3 release.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/momen-f/zbx-install/v0.4.3/examples/ubuntu-24.04-small-demo.sh -o /tmp/zabbix-demo.sh

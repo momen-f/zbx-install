@@ -77,6 +77,7 @@ _distro_php_ceiling() {
   case "$DETECT_FAMILY/$DETECT_OS_ID/$DETECT_OS_MAJOR" in
     debian/ubuntu/22) printf '8.1' ;; # jammy ships php8.1 only
     debian/ubuntu/24) printf '8.3' ;; # noble (CI real-install: php 8.3)
+    debian/ubuntu/26) printf '8.5' ;; # resolute
     debian/debian/12) printf '8.2' ;; # bookworm
     debian/debian/13) printf '8.4' ;; # trixie
     rhel/amzn/*) printf '8.2' ;;      # AL2023 ships php8.2 packages (at least)
@@ -162,7 +163,7 @@ detect_supported() {
   DETECT_SUPPORTED="no"
   case "$DETECT_OS_ID" in
     debian) [[ "$m" == 12 || "$m" == 13 ]] && DETECT_SUPPORTED="yes" ;;
-    ubuntu) [[ "$v" == 22.04 || "$v" == 24.04 ]] && DETECT_SUPPORTED="yes" ;;
+    ubuntu) [[ "$v" == 22.04 || "$v" == 24.04 || "$v" == 26.04 ]] && DETECT_SUPPORTED="yes" ;;
     rhel | centos | rocky | almalinux | ol) [[ "$m" == 8 || "$m" == 9 ]] && DETECT_SUPPORTED="yes" ;;
     amzn) [[ "$m" == 2023 ]] && DETECT_SUPPORTED="yes" ;;
     sles) [[ "$m" == 15 && "$minor" -ge 5 ]] && DETECT_SUPPORTED="yes" ;;

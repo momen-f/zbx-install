@@ -20,6 +20,15 @@ rprobe() {
   [ "$output" = "https://repo.zabbix.com/zabbix/7.0/ubuntu/pool/main/z/zabbix-release/zabbix-release_latest_7.0+ubuntu24.04_all.deb" ]
 }
 
+@test "Ubuntu 26.04 uses the full LTS version in both apt repository layouts" {
+  rprobe 'zbx_release_url flat debian ubuntu 26.04 26 7.0 x86_64'
+  [ "$output" = "https://repo.zabbix.com/zabbix/7.0/ubuntu/pool/main/z/zabbix-release/zabbix-release_latest_7.0+ubuntu26.04_all.deb" ]
+  for version in 7.4 8.0; do
+    rprobe "zbx_release_url legacy debian ubuntu 26.04 26 $version x86_64"
+    [ "$output" = "https://repo.zabbix.com/zabbix/$version/release/ubuntu/pool/main/z/zabbix-release/zabbix-release_latest_$version+ubuntu26.04_all.deb" ]
+  done
+}
+
 @test "zbx_release_url apt legacy: debian 12 / 7.4" {
   rprobe 'zbx_release_url legacy debian debian 12 "" 7.4 x86_64'
   [ "$output" = "https://repo.zabbix.com/zabbix/7.4/release/debian/pool/main/z/zabbix-release/zabbix-release_latest_7.4+debian12_all.deb" ]
