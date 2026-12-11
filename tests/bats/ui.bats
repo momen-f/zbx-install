@@ -9,6 +9,16 @@ uprobe() {
   run bash -c 'source "'"$CORE"'"; source "'"$UI"'"; '"$1"
 }
 
+@test "password generation without OpenSSL succeeds under pipefail and returns 20 alphanumeric characters" {
+  local bin="$BATS_TEST_TMPDIR/bin"
+  mkdir "$bin"
+  ln -s "$(command -v tr)" "$bin/tr"
+  ln -s "$(command -v head)" "$bin/head"
+  uprobe 'PATH="'"$bin"'"; ui_gen_password'
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ ^[A-Za-z0-9]{20}$ ]]
+}
+
 # Regression test for a confirmed Phase 2 bug: the global IFS=$'\n\t' (core.sh)
 # has no space, so an unquoted split on space-substituted commas silently
 # collapsed every multi-selection into one non-numeric token that matched

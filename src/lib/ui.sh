@@ -26,7 +26,15 @@ ui_gen_password() {
   if command -v openssl >/dev/null 2>&1; then
     out="$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-20)"
   else
-    out="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 20)"
+    # Filter finite chunks as bytes. Cutting an endless tr stream with
+    # head sends tr SIGPIPE, which fails the pipeline under pipefail.
+    local chunk
+    out=""
+    while ((${#out} < 20)); do
+      chunk="$(head -c 128 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9')" || return 1
+      out+="$chunk"
+    done
+    out="${out:0:20}"
   fi
   printf '%s' "$out"
 }
