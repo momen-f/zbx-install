@@ -216,6 +216,24 @@ config_debian_apache_uses_fpm() {
     grep -Eiq '^[[:space:]]*SetHandler[[:space:]]+"?proxy:unix:[^|]+[|]fcgi://' "$ZBX_ETC_DIR/apache.conf"
 }
 
+_config_enable_apache_fpm() {
+  local file="$ZBX_ETC_DIR/apache.conf" directory
+  local pattern='^[[:space:]]*<Directory[[:space:]]+"/usr/share/zabbix(/ui)?">[[:space:]]*$'
+  # The package enables its own site, but ProxyTimeout and SetHandler need these modules.
+  run a2enmod proxy proxy_fcgi || return 1
+  [[ "$DRY_RUN" == 1 ]] && return 0
+
+  # mod_proxy_fcgi drops Authorization by default. Only the Zabbix API
+  # needs the bearer token for user.update and other authenticated calls.
+  directory="$(grep -Em1 "$pattern" "$file")" || {
+    log ERROR "Cannot locate the Zabbix frontend directory in $file"
+    return 1
+  }
+  local block="$directory"$'\n    <Files "api_jsonrpc.php">\n        CGIPassAuth On\n    </Files>'
+  [[ "$(<"$file")" == *"$block"* ]] && return 0
+  _config_replace_or_append "$file" "$pattern" "$block"
+}
+
 # --- PHP timezone (§12.4) -------------------------------------------------------
 _config_php_tz_target() {
   case "$DETECT_FAMILY" in
@@ -412,9 +430,7 @@ config_apply() {
   fi
   if plan_has frontend; then
     if config_debian_apache_uses_fpm; then
-      # The package enables its own site, but ProxyTimeout and SetHandler
-      # require these modules. Leave Apache's global PHP handler alone.
-      run a2enmod proxy proxy_fcgi || return 1
+      _config_enable_apache_fpm || return 1
     fi
     config_set_php_tz || return 1
     config_render_nginx || return 1

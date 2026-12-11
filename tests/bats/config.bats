@@ -199,8 +199,8 @@ fake_tool() {
 @test "Ubuntu 26.04 Apache enables FastCGI and writes the timezone only to the Zabbix FPM pool" {
   local d="$BATS_TEST_TMPDIR/zabbix"
   mkdir -p "$d/web"
-  printf '%s\n' 'ProxyTimeout 300' '    SetHandler "proxy:unix:/var/run/php/zabbix.sock|fcgi://localhost"' >"$d/apache.conf"
-  cp "$d/apache.conf" "$d/original"
+  printf '%s\n' 'ProxyTimeout 300' '<Directory "/usr/share/zabbix">' \
+    '    SetHandler "proxy:unix:/var/run/php/zabbix.sock|fcgi://localhost"' '</Directory>' >"$d/apache.conf"
   printf '[zabbix]\n' >"$d/php-fpm.conf"
   fake_tool "$d/bin" a2enmod 'echo "$*" >"'"$d"'/modules"'
   fake_tool "$d/bin" chown 'exit 0'
@@ -211,8 +211,31 @@ fake_tool() {
     config_apply'
   [ "$status" -eq 0 ]
   grep -qxF "proxy proxy_fcgi" "$d/modules"
-  cmp "$d/original" "$d/apache.conf"
+  ! grep -q "php_value" "$d/apache.conf"
   grep -qxF "php_value[date.timezone] = Europe/Riga" "$d/php-fpm.conf"
+  grep -qxF "        CGIPassAuth On" "$d/apache.conf"
+}
+
+@test "Apache FastCGI forwards authorization only to the Zabbix API on both packaged paths, once" {
+  local d="$BATS_TEST_TMPDIR" root
+  fake_tool "$d/bin" a2enmod 'exit 0'
+  for root in /usr/share/zabbix /usr/share/zabbix/ui; do
+    printf '%s\n' '<Directory "/other">' '</Directory>' "<Directory \"$root\">" \
+      '    SetHandler "proxy:unix:/var/run/php/zabbix.sock|fcgi://localhost"' '</Directory>' >"$d/apache.conf"
+    cfprobe 'ZBX_ETC_DIR="'"$d"'"; PATH="$ZBX_ETC_DIR/bin:$PATH"
+      LOG_FILE="$ZBX_ETC_DIR/log"; core_color_init; core_log_init
+      _config_enable_apache_fpm; _config_enable_apache_fpm'
+    [ "$status" -eq 0 ]
+    run cat "$d/apache.conf"
+    [ "$output" = "<Directory \"/other\">
+</Directory>
+<Directory \"$root\">
+    <Files \"api_jsonrpc.php\">
+        CGIPassAuth On
+    </Files>
+    SetHandler \"proxy:unix:/var/run/php/zabbix.sock|fcgi://localhost\"
+</Directory>" ]
+  done
 }
 
 @test "config_set_php_tz uses bracketed php_value[...] on debian+nginx" {

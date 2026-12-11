@@ -277,6 +277,7 @@ One idempotent helper: `set_conf FILE KEY VALUE` — replaces an existing `^KEY=
 
 - `/etc/zabbix/zabbix_server.conf`: `DBName`, `DBUser`, `DBPassword`, sizing preset values (§9), then enforce `root:zabbix 0640`.
 - Set `php_value[date.timezone]` in the Zabbix PHP-FPM pool or `php_value date.timezone` in Apache for mod_php. On Ubuntu 26.04, the packaged Apache configuration uses FastCGI. Enable `proxy` and `proxy_fcgi`, configure `/etc/zabbix/php-fpm.conf` and include PHP-FPM in startup and health checks. Log the file changed.
+- For Apache FastCGI on Ubuntu 26.04, enable [`CGIPassAuth`](https://httpd.apache.org/docs/2.4/mod/core.html#cgipassauth) only for `api_jsonrpc.php` inside the packaged Zabbix frontend directory. The API needs the Authorization header for authenticated requests such as the Admin password change.
 - nginx only: uncomment `listen` / `server_name` in `/etc/zabbix/nginx.conf`.
 - **Frontend wizard skip:** render `/etc/zabbix/web/zabbix.conf.php` directly from a heredoc template (DB type/host/name/user/password, `$ZBX_SERVER_NAME`), `chown` to the web user (`apache`/`www-data`/`wwwrun`), `chmod 600`. First browser visit then lands on the login page, not setup.
 - Agent: `Server=` / `ServerActive=` = server IP (local install → `127.0.0.1`), `Hostname` = `$(hostname -f)`.
