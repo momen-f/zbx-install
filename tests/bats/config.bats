@@ -184,16 +184,35 @@ fake_tool() {
 
 # --- config_set_php_tz --------------------------------------------------------------
 
-@test "config_set_php_tz uses unbracketed php_value on debian+apache" {
+@test "config_set_php_tz uses unbracketed php_value on Debian Apache with mod_php" {
   local d="$BATS_TEST_TMPDIR/etc3"
   mkdir -p "$d"
-  : >"$d/apache.conf"
+  printf '%s\n' '# SetHandler "proxy:unix:/var/run/php/zabbix.sock|fcgi://localhost"' >"$d/apache.conf"
   cfprobe 'core_color_init; core_log_init; DRY_RUN=0; ZBX_ETC_DIR="'"$d"'";
     DETECT_FAMILY=debian; PLAN_WEB_SERVER=apache; PLAN_TZ=Europe/Riga;
     config_set_php_tz'
   [ "$status" -eq 0 ]
-  run cat "$d/apache.conf"
+  run tail -1 "$d/apache.conf"
   [[ "$output" == "php_value date.timezone Europe/Riga" ]]
+}
+
+@test "Ubuntu 26.04 Apache enables FastCGI and writes the timezone only to the Zabbix FPM pool" {
+  local d="$BATS_TEST_TMPDIR/zabbix"
+  mkdir -p "$d/web"
+  printf '%s\n' 'ProxyTimeout 300' '    SetHandler "proxy:unix:/var/run/php/zabbix.sock|fcgi://localhost"' >"$d/apache.conf"
+  cp "$d/apache.conf" "$d/original"
+  printf '[zabbix]\n' >"$d/php-fpm.conf"
+  fake_tool "$d/bin" a2enmod 'echo "$*" >"'"$d"'/modules"'
+  fake_tool "$d/bin" chown 'exit 0'
+  cfprobe 'ZBX_ETC_DIR="'"$d"'"; PATH="$ZBX_ETC_DIR/bin:$PATH"
+    STATE_FILE="$ZBX_ETC_DIR/state"; LOG_FILE="$ZBX_ETC_DIR/log"; core_color_init; core_log_init
+    DETECT_FAMILY=debian; PLAN_WEB_SERVER=apache; PLAN_TZ=Europe/Riga
+    PLAN_COMPONENTS=frontend; PLAN_DB_ENGINE=mariadb; ZBX_DB_PASSWORD=test
+    config_apply'
+  [ "$status" -eq 0 ]
+  grep -qxF "proxy proxy_fcgi" "$d/modules"
+  cmp "$d/original" "$d/apache.conf"
+  grep -qxF "php_value[date.timezone] = Europe/Riga" "$d/php-fpm.conf"
 }
 
 @test "config_set_php_tz uses bracketed php_value[...] on debian+nginx" {

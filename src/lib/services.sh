@@ -66,9 +66,7 @@ _services_php_fpm_unit() {
   fi
 }
 
-# _services_web_units — the web server unit, plus php-fpm when this
-# family/web-server combo needs it (same rule as config.sh's PHP-tz target:
-# nginx anywhere, or RHEL regardless of web server — both are always fpm).
+# _services_web_units — startup and health checks share this list.
 _services_web_units() {
   local -a units=()
   if [[ "$PLAN_WEB_SERVER" == "nginx" ]]; then
@@ -78,7 +76,7 @@ _services_web_units() {
   else
     units+=(apache2)
   fi
-  if [[ "$PLAN_WEB_SERVER" == "nginx" || "$DETECT_FAMILY" == "rhel" ]]; then
+  if [[ "$PLAN_WEB_SERVER" == "nginx" || "$DETECT_FAMILY" == "rhel" ]] || config_debian_apache_uses_fpm; then
     units+=("$(_services_php_fpm_unit)")
   fi
   local IFS=' '

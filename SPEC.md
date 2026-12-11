@@ -276,7 +276,7 @@ Proxy (§15.9): reuses `db_mysql.sh` but against database **`zabbix_proxy`** (no
 One idempotent helper: `set_conf FILE KEY VALUE` — replaces an existing `^KEY=` or `^# KEY=` line, appends if absent (sed, no duplicate lines on re-run). Apply:
 
 - `/etc/zabbix/zabbix_server.conf`: `DBName`, `DBUser`, `DBPassword`, sizing preset values (§9), then enforce `root:zabbix 0640`.
-- PHP timezone: set `php_value[date.timezone]` in `/etc/php-fpm.d/zabbix.conf` (RHEL) or `date.timezone` in `/etc/zabbix/php-fpm.conf` / apache conf — whichever of the known paths exists on this family; log which one was touched.
+- Set `php_value[date.timezone]` in the Zabbix PHP-FPM pool or `php_value date.timezone` in Apache for mod_php. On Ubuntu 26.04, the packaged Apache configuration uses FastCGI. Enable `proxy` and `proxy_fcgi`, configure `/etc/zabbix/php-fpm.conf` and include PHP-FPM in startup and health checks. Log the file changed.
 - nginx only: uncomment `listen` / `server_name` in `/etc/zabbix/nginx.conf`.
 - **Frontend wizard skip:** render `/etc/zabbix/web/zabbix.conf.php` directly from a heredoc template (DB type/host/name/user/password, `$ZBX_SERVER_NAME`), `chown` to the web user (`apache`/`www-data`/`wwwrun`), `chmod 600`. First browser visit then lands on the login page, not setup.
 - Agent: `Server=` / `ServerActive=` = server IP (local install → `127.0.0.1`), `Hostname` = `$(hostname -f)`.

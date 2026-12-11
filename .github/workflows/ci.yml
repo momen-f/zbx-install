@@ -200,7 +200,12 @@ jobs:
             zbxflag: ""
             expected_version: "7.0"
             setup: "apt-get update -qq && apt-get install -y -qq curl ca-certificates"
-            verify: "dpkg -s zabbix-agent2 zabbix-server-mysql zabbix-frontend-php mariadb-server apache2 >/dev/null"
+            verify: |
+              dpkg -s zabbix-agent2 zabbix-server-mysql zabbix-frontend-php mariadb-server apache2 php8.5-fpm >/dev/null
+              apache2ctl configtest
+              a2query -m proxy_fcgi
+              systemctl is-active --quiet php8.5-fpm
+              grep -qF "php_value[date.timezone]" /etc/zabbix/php-fpm.conf
           - image: "geerlingguy/docker-ubuntu2604-ansible:latest"
             demo: true
             expected_version: "7.0"

@@ -7,10 +7,11 @@ CORE="${BATS_TEST_DIRNAME}/../../src/lib/core.sh"
 UI="${BATS_TEST_DIRNAME}/../../src/lib/ui.sh"
 RECOMMEND="${BATS_TEST_DIRNAME}/../../src/lib/recommend.sh"
 DBM="${BATS_TEST_DIRNAME}/../../src/lib/db_mysql.sh"
+CONFIG="${BATS_TEST_DIRNAME}/../../src/lib/config.sh"
 SERVICES="${BATS_TEST_DIRNAME}/../../src/lib/services.sh"
 
 svprobe() {
-  run bash -c 'source "'"$CORE"'"; source "'"$UI"'"; source "'"$RECOMMEND"'"; source "'"$DBM"'"; source "'"$SERVICES"'"; '"$1"
+  run bash -c 'source "'"$CORE"'"; source "'"$UI"'"; source "'"$RECOMMEND"'"; source "'"$DBM"'"; source "'"$CONFIG"'"; source "'"$SERVICES"'"; '"$1"
 }
 
 fake_tool() {
@@ -56,9 +57,19 @@ fake_tool() {
   [ "$output" = "httpd php-fpm" ]
 }
 
-@test "_services_web_units: apache on Debian is mod_php — no separate php-fpm unit" {
-  svprobe 'PLAN_WEB_SERVER=apache DETECT_FAMILY=debian; _services_web_units'
+@test "_services_web_units: Apache with mod_php needs no separate php-fpm unit" {
+  svprobe 'ZBX_ETC_DIR="'"$BATS_TEST_TMPDIR"'"; PLAN_WEB_SERVER=apache DETECT_FAMILY=debian; _services_web_units'
   [ "$output" = "apache2" ]
+}
+
+@test "_services_web_units: Ubuntu 26.04 Apache starts and checks the versioned PHP-FPM service" {
+  local d="$BATS_TEST_TMPDIR"
+  printf '%s\n' '    SetHandler "proxy:unix:/var/run/php/zabbix.sock|fcgi://localhost"' >"$d/apache.conf"
+  fake_tool "$d" systemctl 'echo "php8.5-fpm.service enabled"'
+  svprobe 'ZBX_ETC_DIR="'"$d"'"; PATH="$ZBX_ETC_DIR:$PATH"; PLAN_WEB_SERVER=apache DETECT_FAMILY=debian
+    _services_web_units'
+  [ "$status" -eq 0 ]
+  [ "$output" = "apache2 php8.5-fpm" ]
 }
 
 # --- _services_start_unit / _services_wait_active ---------------------------------------

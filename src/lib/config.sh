@@ -17,8 +17,8 @@
 # only names the RHEL php-fpm path, the rest were confirmed this way:
 #   PHP timezone directive (php_value, not a plain KEY=VALUE — set_conf
 #   doesn't apply here):
-#     debian+apache : /etc/zabbix/apache.conf        (php_value KEY VALUE)
-#     debian+nginx  : /etc/zabbix/php-fpm.conf        (php_value[KEY] = VALUE)
+#     debian+mod_php: /etc/zabbix/apache.conf         (php_value KEY VALUE)
+#     debian+FPM    : /etc/zabbix/php-fpm.conf        (php_value[KEY] = VALUE)
 #     rhel (either) : /etc/php-fpm.d/zabbix.conf      (php_value[KEY] = VALUE)
 #     suse+apache   : /etc/apache2/conf.d/zabbix.conf (php_value KEY VALUE)
 #     suse+nginx    : /etc/php8/fpm/php-fpm.d/zabbix.conf (php_value[KEY] = VALUE)
@@ -209,6 +209,13 @@ config_render_proxy() {
   log INFO "rendered $file"
 }
 
+# Ubuntu 26.04 ships an Apache FastCGI handler and a private Zabbix pool.
+# Follow the installed handler so older mod_php packages keep their settings.
+config_debian_apache_uses_fpm() {
+  [[ "$DETECT_FAMILY" == debian && "$PLAN_WEB_SERVER" == apache && -f "$ZBX_ETC_DIR/apache.conf" ]] &&
+    grep -Eiq '^[[:space:]]*SetHandler[[:space:]]+"?proxy:unix:[^|]+[|]fcgi://' "$ZBX_ETC_DIR/apache.conf"
+}
+
 # --- PHP timezone (§12.4) -------------------------------------------------------
 _config_php_tz_target() {
   case "$DETECT_FAMILY" in
@@ -221,7 +228,7 @@ _config_php_tz_target() {
       fi
       ;;
     *) # debian
-      if [[ "$PLAN_WEB_SERVER" == "nginx" ]]; then
+      if [[ "$PLAN_WEB_SERVER" == "nginx" ]] || config_debian_apache_uses_fpm; then
         printf '%s/php-fpm.conf:fpm' "$ZBX_ETC_DIR"
       else
         printf '%s/apache.conf:apache' "$ZBX_ETC_DIR"
@@ -404,6 +411,11 @@ config_apply() {
     config_render_proxy || return 1
   fi
   if plan_has frontend; then
+    if config_debian_apache_uses_fpm; then
+      # The package enables its own site, but ProxyTimeout and SetHandler
+      # require these modules. Leave Apache's global PHP handler alone.
+      run a2enmod proxy proxy_fcgi || return 1
+    fi
     config_set_php_tz || return 1
     config_render_nginx || return 1
     config_render_frontend || return 1
